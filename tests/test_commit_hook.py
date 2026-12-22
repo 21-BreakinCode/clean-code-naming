@@ -54,3 +54,16 @@ def test_merge_commit_does_not_check_the_other_branch(repository):
     assert repository.run("git", "merge", "other", check=False).returncode != 0
     repository.write("a.py", "limit = 4\n")
     assert commit(repository).returncode == 0
+
+
+def test_commit_stops_in_a_linked_worktree_and_from_a_subfolder(repository):
+    repository.write("folder/start.py", "limit = 1\n")
+    repository.commit_all()
+    repository.switch_on()
+    repository.run("git", "worktree", "add", "-q", "../linked")
+    for checkout in (repository.folder, repository.folder.parent / "linked"):
+        (checkout / "folder/start.py").write_text("limit = 1\nplan2 = 1\n")
+        for command in (("commit", "-am", "change"), ("commit", "start.py", "-m", "change")):
+            stopped = repository.run("git", "-C", str(checkout / "folder"), *command, check=False)
+            assert stopped.returncode != 0
+            assert "folder/start.py:2 plan2" in stopped.stderr

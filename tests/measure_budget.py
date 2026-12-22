@@ -53,7 +53,7 @@ def main():
 
         for label, clean in (("check, clean", run(folder, "check")), ("turn end, clean", end_turn(folder))):
             print(f"{label}: exit {clean.returncode}, {len(clean.stdout + clean.stderr)} bytes")
-            assert clean.returncode == 0 and clean.stdout + clean.stderr == ""
+            assert clean.returncode == 0 and clean.stdout + clean.stderr == "", f"{label} is not silent"
 
         for label, action in (("check", lambda: run(folder, "check")), ("turn end", lambda: end_turn(folder))):
             seconds = []
@@ -63,7 +63,7 @@ def main():
                 seconds.append(time.perf_counter() - started)
             median = statistics.median(seconds)
             print(f"{label}, 20 changed files: median {median:.3f} s, slowest {max(seconds):.3f} s, load {os.getloadavg()[0]:.1f}")
-            assert median < MAX_MEDIAN_SECONDS
+            assert median < MAX_MEDIAN_SECONDS, f"{label} is too slow"
 
         (folder / "bad.py").write_text("".join(f"def {name}(): pass\n" for name in BAD_NAMES))
         check_name_lines("check, 50 bad names", run(folder, "check").stderr)

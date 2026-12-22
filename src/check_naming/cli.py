@@ -2,10 +2,11 @@
 
 import argparse
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
+
+from check_naming.repository import Repository, find_repository
 
 HOOK_COMMAND = "check-naming check --staged"
 HOOK_TEXT = f"""#!/bin/sh
@@ -20,20 +21,15 @@ exec {HOOK_COMMAND}
 MAX_LISTED_NAMES = 10
 
 
-def find_git_path(name: str) -> Path | None:
-    found = subprocess.run(["git", "rev-parse", "--git-path", name], capture_output=True, text=True)
-    return Path(found.stdout.rstrip("\n")).absolute() if found.returncode == 0 else None
-
-
-def find_commit_hook() -> Path:
-    hooks_folder = find_git_path("hooks")
-    if hooks_folder is None:
+def find_repository_or_exit() -> Repository:
+    repository = find_repository(Path.cwd())
+    if repository is None:
         sys.exit("check-naming: this folder is not in a git repository.")
-    return hooks_folder / "pre-commit"
+    return repository
 
 
 def switch_on() -> None:
-    hook = find_commit_hook()
+    hook = find_repository_or_exit().hooks_folder / "pre-commit"
     common_folder = subprocess.check_output(["git", "rev-parse", "--git-common-dir"], text=True).rstrip("\n")
     if hook.exists() and hook.read_text(errors="replace") != HOOK_TEXT:
         sys.exit(f"check-naming: {hook} already exists. Add this line to it: {HOOK_COMMAND}")
@@ -51,7 +47,7 @@ def switch_on() -> None:
 
 
 def switch_off() -> None:
-    hook = find_commit_hook()
+    hook = find_repository_or_exit().hooks_folder / "pre-commit"
     if not hook.exists():
         print("check-naming is already off for this repository.")
         return
@@ -75,12 +71,10 @@ def format_faults(faults) -> str:
 def check(staged: bool) -> None:
     from check_naming.git_changes import find_added_faults
 
-    merge_head = find_git_path("MERGE_HEAD")
-    if merge_head is None:
-        sys.exit("check-naming: this folder is not in a git repository.")
-    if staged and merge_head.exists():
+    repository = find_repository_or_exit()
+    if staged and repository.merge_head.exists():
         return
-    faults = find_added_faults(Path.cwd(), staged)
+    faults = find_added_faults(repository, staged)
     if faults:
         sys.exit(format_faults(faults))
 
@@ -89,18 +83,17 @@ def note_turn_end() -> None:
     event = json.load(sys.stdin)
     if event.get("stop_hook_active"):
         return
-    os.chdir(event["cwd"])
-    hooks_folder = find_git_path("hooks")
-    if hooks_folder is None:
+    repository = find_repository(Path(event["cwd"]))
+    if repository is None:
         return
-    hook = hooks_folder / "pre-commit"
+    hook = repository.hooks_folder / "pre-commit"
     if not hook.is_file() or HOOK_COMMAND not in hook.read_text(errors="replace"):
         return
 
     from check_naming.git_changes import find_added_faults
 
-    faults = find_added_faults(Path.cwd(), staged=False)
-    noted_file = find_git_path("check-naming-noted")
+    faults = find_added_faults(repository, staged=False)
+    noted_file = repository.noted_file
     noted = set(noted_file.read_text().splitlines()) if noted_file.exists() else set()
     noted_file.write_text("".join(f"{fault.kind} {fault.name}\n" for fault in faults))
     unseen = [fault for fault in faults if f"{fault.kind} {fault.name}" not in noted]

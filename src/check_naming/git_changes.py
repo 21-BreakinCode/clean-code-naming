@@ -3,13 +3,13 @@
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 
 from check_naming.declared_names import GRAMMAR_BY_SUFFIX, find_declarations
 from check_naming.naming_rules import AllowList, find_fault
+from check_naming.repository import Repository, run_git
 
 ALLOW_FILE = ".check-naming-allow"
 SKIPPED_FOLDERS = frozenset({"vendor", "dist", "node_modules"})
@@ -33,20 +33,6 @@ class ChangedFile:
     old_path: str | None
 
 
-def run_git(root: Path, *arguments: str, index_file: str | None = None) -> bytes:
-    environment = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
-    if index_file:
-        environment["GIT_INDEX_FILE"] = index_file
-    return subprocess.run(
-        ["git", *arguments], cwd=root, env=environment, stdout=subprocess.PIPE, check=True
-    ).stdout
-
-
-def find_base_tree(root: Path) -> str:
-    head = subprocess.run(["git", "rev-parse", "-q", "--verify", "HEAD"], cwd=root, capture_output=True, text=True)
-    return head.stdout.strip() or run_git(root, "hash-object", "-t", "tree", os.devnull).decode().strip()
-
-
 def is_checked_path(path: str) -> bool:
     parts = PurePath(path)
     return (
@@ -60,18 +46,17 @@ def is_readable_source(source: bytes) -> bool:
     return len(source) <= MAX_FILE_BYTES and not LONG_LINE.search(source)
 
 
-def list_changed_files(root: Path, base: str, staged: bool) -> list[ChangedFile]:
+def list_changed_files(repository: Repository, staged: bool) -> list[ChangedFile]:
     diff = ("diff", "--name-status", "-z", "-M", "--diff-filter=AMR", "--no-ext-diff",
             "--ignore-submodules=all")
     if staged:
-        return parse_name_status(run_git(root, *diff, "--cached", base))
+        return parse_name_status(run_git(repository.root, *diff, "--cached", repository.base))
     with tempfile.TemporaryDirectory() as folder:
         index_copy = Path(folder) / "index"
-        index = Path(root, run_git(root, "rev-parse", "--git-path", "index").decode().strip())
-        if index.exists():
-            shutil.copyfile(index, index_copy)
-        run_git(root, "add", "--intent-to-add", "--all", index_file=str(index_copy))
-        return parse_name_status(run_git(root, *diff, base, index_file=str(index_copy)))
+        if repository.index.exists():
+            shutil.copyfile(repository.index, index_copy)
+        run_git(repository.root, "add", "--intent-to-add", "--all", index_file=str(index_copy))
+        return parse_name_status(run_git(repository.root, *diff, repository.base, index_file=str(index_copy)))
 
 
 def parse_name_status(output: bytes) -> list[ChangedFile]:
@@ -92,12 +77,11 @@ def read_new_source(root: Path, path: str, staged: bool) -> bytes:
     return (root / path).read_bytes()
 
 
-def find_added_faults(folder: Path, staged: bool) -> list[Fault]:
-    root = Path(os.fsdecode(run_git(folder, "rev-parse", "--show-toplevel")).rstrip("\n"))
-    base = find_base_tree(root)
+def find_added_faults(repository: Repository, staged: bool) -> list[Fault]:
+    root = repository.root
     allow_list = AllowList.read(root / ALLOW_FILE)
     faults = []
-    for changed in list_changed_files(root, base, staged):
+    for changed in list_changed_files(repository, staged):
         if not is_checked_path(changed.path) or (root / changed.path).is_symlink():
             continue
         source = read_new_source(root, changed.path, staged)
@@ -109,7 +93,7 @@ def find_added_faults(folder: Path, staged: bool) -> list[Fault]:
             if advice and not allow_list.covers(declaration.name):
                 faulty.setdefault((declaration.kind, declaration.name), (declaration.line, advice))
         if faulty and changed.old_path:
-            old_source = run_git(root, "cat-file", "blob", f"{base}:{changed.old_path}")
+            old_source = run_git(root, "cat-file", "blob", f"{repository.base}:{changed.old_path}")
             old_names = {(old.kind, old.name) for old in find_declarations(changed.old_path, old_source)}
             faulty = {key: found for key, found in faulty.items() if key not in old_names}
         faults += [Fault(changed.path, line, kind, name, advice) for (kind, name), (line, advice) in faulty.items()]

@@ -1,8 +1,9 @@
 from check_naming.git_changes import find_added_faults
+from check_naming.repository import find_repository
 
 
 def added(repository, staged=False):
-    return [(fault.path, fault.line, fault.name) for fault in find_added_faults(repository.folder, staged=staged)]
+    return [(fault.path, fault.line, fault.name) for fault in find_added_faults(find_repository(repository.folder), staged=staged)]
 
 
 def test_flags_a_new_name_in_a_tracked_file(repository):

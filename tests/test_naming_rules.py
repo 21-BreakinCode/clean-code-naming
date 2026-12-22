@@ -54,6 +54,7 @@ def test_allow_list_takes_names_wildcards_and_comments(tmp_path):
 
 def test_allowed_and_minified_names_are_not_reported(repository):
     from check_naming.git_changes import find_added_faults
+    from check_naming.repository import find_repository
 
     repository.write(".check-naming-allow", "ar_*\n")
     repository.write("a.sh", "ar_log() { :; }\n")
@@ -62,4 +63,4 @@ def test_allowed_and_minified_names_are_not_reported(repository):
     repository.write("long.js", "function userTotal() {}\n//" + "x" * 2001)
     repository.write("big.js", "function userTotal() {}\n" + "// line\n" * 40_000)
     repository.write("kept.js", "function userTotal() {}\n")
-    assert [fault.path for fault in find_added_faults(repository.folder, staged=False)] == ["kept.js"]
+    assert [fault.path for fault in find_added_faults(find_repository(repository.folder), staged=False)] == ["kept.js"]

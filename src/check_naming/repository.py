@@ -1,0 +1,41 @@
+"""Asks git about the repository in one call, because each git start costs time."""
+
+import os
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+PATHS_IN_GIT_FOLDER = ("index", "MERGE_HEAD", "hooks", "check-naming-noted")
+
+
+def run_git(root: Path, *arguments: str, index_file: str | None = None) -> bytes:
+    environment = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+    if index_file:
+        environment["GIT_INDEX_FILE"] = index_file
+    return subprocess.run(
+        ["git", *arguments], cwd=root, env=environment, stdout=subprocess.PIPE, check=True
+    ).stdout
+
+
+@dataclass(frozen=True)
+class Repository:
+    root: Path
+    index: Path
+    merge_head: Path
+    hooks_folder: Path
+    noted_file: Path
+    base: str
+
+
+def find_repository(folder: Path) -> Repository | None:
+    path_options = [option for name in PATHS_IN_GIT_FOLDER for option in ("--git-path", name)]
+    answer = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel", *path_options, "HEAD"], cwd=folder, capture_output=True
+    )
+    lines = os.fsdecode(answer.stdout).splitlines()
+    if len(lines) != len(PATHS_IN_GIT_FOLDER) + 2:
+        return None
+    root, *paths, head = lines
+    has_commit = answer.returncode == 0
+    base = head if has_commit else run_git(folder, "hash-object", "-t", "tree", os.devnull).decode().strip()
+    return Repository(Path(root), *(folder.absolute() / path for path in paths), base)
