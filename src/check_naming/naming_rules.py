@@ -18,13 +18,16 @@ ALLOWED_FIRST_WORDS = frozenset(
 VAGUE_NAMES = frozenset("tmp temp data obj val foo bar stuff thing".split())
 TECHNICAL_WORDS = frozenset(
     "sha1 sha256 sha384 sha512 md5 utf8 utf16 utf32 base32 base64 b64 ipv4 ipv6 mp3 mp4 h264 h265 "
-    "bm25 bcp47 iso8601 rfc3339 oauth2 http2 http3 s3 ec2 k8s x86 x64 es5 es6 win32 "
+    "bm25 bcp47 iso8601 rfc3339 oauth2 http2 http3 s3 ec2 x86 x64 es5 es6 win32 "
     "x0 x1 x2 x3 y0 y1 y2 y3 z0 z1 z2 z3 "
     "int8 int16 int32 int64 uint8 uint16 uint32 uint64 float32 float64".split()
 )
 WORD_PATTERN = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
 COUNTER_PATTERN = re.compile(r"[^\W\d_]_?\d+$")
-LAST_WORD_PATTERN = re.compile(r"(?:[A-Z]?[a-z]+|[A-Z]+)_?\d+$")
+WORD_START = r"(?:^|_|(?<=[a-z0-9])(?=[A-Z]))"
+TECHNICAL_ENDING_PATTERN = re.compile(
+    WORD_START + "(?i:" + "|".join(re.sub(r"(?=\d+$)", "_?", word, count=1) for word in TECHNICAL_WORDS) + ")$"
+)
 
 
 @cache
@@ -61,10 +64,7 @@ def find_fault(declaration: Declaration) -> str | None:
 
 
 def ends_in_counter(name: str) -> bool:
-    if not COUNTER_PATTERN.search(name):
-        return False
-    last_word = LAST_WORD_PATTERN.search(name)
-    return last_word is None or last_word[0].replace("_", "").lower() not in TECHNICAL_WORDS
+    return bool(COUNTER_PATTERN.search(name)) and not TECHNICAL_ENDING_PATTERN.search(name)
 
 
 class AllowList(NamedTuple):

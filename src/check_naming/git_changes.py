@@ -62,7 +62,8 @@ def find_moves_to_untracked_files(
 
     with tempfile.TemporaryDirectory() as folder:
         index_copy = Path(folder) / "index"
-        shutil.copyfile(repository.index, index_copy)
+        if repository.index.exists():
+            shutil.copyfile(repository.index, index_copy)
         run_git(repository.root, "--literal-pathspecs", "add", "--intent-to-add", "--sparse", "--pathspec-from-file=-",
                 "--pathspec-file-nul", index_file=str(index_copy), stdin=b"\0".join(new_sources))
         return read_diff(repository, revision, index_file=str(index_copy)).changes

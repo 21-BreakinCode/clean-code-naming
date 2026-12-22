@@ -17,6 +17,8 @@ def faulty_names(path, source):
     ("a.py", "plan2 = 1", "plan2"),
     ("a.py", "column_1 = 1", "column_1"),
     ("a.py", "items3 = 1", "items3"),
+    ("a.py", "ITEMS3 = 1", "ITEMS3"),
+    ("a.py", "lines3 = 1", "lines3"),
     ("a.py", "tmp = 1", "tmp"),
     ("a.sh", "TMP=1", "TMP"),
     ("a.js", "let data = 1", "data"),
@@ -42,6 +44,8 @@ def test_flags_a_bad_name(path, source, name):
     ("a.js", "class A { get size() { return 1 } }"),
     ("a.tsx", "function UserCard() { return <b/> }"),
     ("a.go", "package a\nfunc parseURL() {}\nfunc TestTotal() {}"),
+    ("a.py", "getIPv4 = 1\nuseOAuth2 = 1\nsha_256 = 1\nfileMd5 = 1\nHASH_SHA256 = 1"),
+    ("a.go", "package a\nfunc parse() { localIPv4 := 1 }"),
     ("a.py", "sha256 = 1\nutf8 = 1\nsecret_b64 = 1\nIPV4 = 1"),
     ("a.py", "x1 = 1\ny2 = 1\nresult = 1\nitem = 1\ninfo = 1\n_ = 1"),
 ])

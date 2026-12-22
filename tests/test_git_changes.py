@@ -105,6 +105,25 @@ def test_checks_an_untracked_file_outside_the_sparse_checkout(repository):
     assert added(repository) == [("hidden/b.py", 1, "plan2")]
 
 
+def test_a_sparse_index_gives_no_git_output(repository, capfd):
+    repository.write("kept/old.py", "limit = 1\n")
+    repository.write("hidden/deep/a.py", "limit = 1\n")
+    repository.commit_all()
+    repository.run("git", "sparse-checkout", "set", "--cone", "--sparse-index", "kept")
+    repository.write("hidden/deep/b.py", "limit = 1\n")
+    assert added(repository) == []
+    assert capfd.readouterr() == ("", "")
+
+
+def test_works_in_a_clone_without_an_index(repository):
+    repository.write("a.py", "limit = 1\n")
+    repository.commit_all()
+    (repository.folder / ".git/index").unlink()
+    (repository.folder / "a.py").unlink()
+    repository.write("b.py", "plan2 = 1\n")
+    assert added(repository) == [("b.py", 1, "plan2")]
+
+
 def test_merge_ignores_names_of_the_other_branch_in_a_file_we_renamed(repository):
     lines = "".join(f"limit_{letter} = 1\n" for letter in "abcdefghij")
     repository.write("a.py", lines)

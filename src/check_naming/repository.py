@@ -9,7 +9,7 @@ PATHS_IN_GIT_FOLDER = ("index", "MERGE_HEAD", "hooks", "check-naming-noted")
 
 
 def run_git(root: Path, *arguments: str, index_file: str | None = None, stdin: bytes = b"") -> bytes:
-    environment = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+    environment = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_ADVICE": "0"}
     if index_file:
         environment["GIT_INDEX_FILE"] = index_file
     return subprocess.run(
