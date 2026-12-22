@@ -1,11 +1,10 @@
 """Decides whether a declared name is bad, and which names are allowed anyway."""
 
 import re
-from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from functools import cache
-from importlib.resources import files
 from pathlib import Path
+from typing import NamedTuple
 
 from check_naming.declared_names import JAVASCRIPT_FAMILY, Declaration
 
@@ -24,12 +23,13 @@ TECHNICAL_WORDS = frozenset(
     "int8 int16 int32 int64 uint8 uint16 uint32 uint64 float32 float64".split()
 )
 WORD_PATTERN = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
-COUNTER_PATTERN = re.compile(r"(?:^|[a-z_])([A-Z]?[a-z]+|[A-Z]+)_?\d+$")
+COUNTER_PATTERN = re.compile(r"[^\W\d_]_?\d+$")
+LAST_WORD_PATTERN = re.compile(r"(?:[A-Z]?[a-z]+|[A-Z]+)_?\d+$")
 
 
 @cache
 def read_verbs() -> frozenset[str]:
-    word_folder = files("check_naming") / "words"
+    word_folder = Path(__file__).parent / "words"
     lines = [
         line
         for file_name in ("wordnet_verbs.txt", "code_verbs.txt")
@@ -61,15 +61,13 @@ def find_fault(declaration: Declaration) -> str | None:
 
 
 def ends_in_counter(name: str) -> bool:
-    counted = COUNTER_PATTERN.search(name)
-    if counted is None:
+    if not COUNTER_PATTERN.search(name):
         return False
-    last_word = name[counted.start(1):].replace("_", "").lower()
-    return last_word not in TECHNICAL_WORDS
+    last_word = LAST_WORD_PATTERN.search(name)
+    return last_word is None or last_word[0].replace("_", "").lower() not in TECHNICAL_WORDS
 
 
-@dataclass(frozen=True)
-class AllowList:
+class AllowList(NamedTuple):
     patterns: tuple[str, ...]
 
     @classmethod

@@ -2,14 +2,12 @@
 
 import os
 import re
-import shutil
-import tempfile
-from dataclasses import dataclass
 from pathlib import Path, PurePath
+from typing import NamedTuple
 
 from check_naming.declared_names import GRAMMAR_BY_SUFFIX, find_declarations
 from check_naming.naming_rules import AllowList, find_fault
-from check_naming.repository import Repository, read_blob, run_git
+from check_naming.repository import Repository, run_git
 
 ALLOW_FILE = ".check-naming-allow"
 SKIPPED_FOLDERS = frozenset({"vendor", "dist", "node_modules"})
@@ -18,8 +16,7 @@ MAX_LINE_BYTES = 2_000
 LONG_LINE = re.compile(rb"[^\n]{%d}" % (MAX_LINE_BYTES + 1))
 
 
-@dataclass(frozen=True)
-class Fault:
+class Fault(NamedTuple):
     path: str
     line: int
     kind: str
@@ -27,10 +24,9 @@ class Fault:
     advice: str
 
 
-@dataclass(frozen=True)
-class ChangedFile:
-    path: str
-    old_path: str | None
+class Diff(NamedTuple):
+    changes: dict[str, str | None]
+    has_deletions: bool
 
 
 def is_checked_path(path: str) -> bool:
@@ -46,33 +42,46 @@ def is_readable_source(source: bytes) -> bool:
     return len(source) <= MAX_FILE_BYTES and not LONG_LINE.search(source)
 
 
-def list_changed_files(repository: Repository, staged: bool) -> list[ChangedFile]:
-    diff = ("diff", "--name-status", "-z", "-M", "--diff-filter=AMR", "--no-ext-diff",
-            "--ignore-submodules=all")
+def list_changes(repository: Repository, revision: str, staged: bool) -> dict[str, str | None]:
+    """Maps each path that differs from the revision to its old path, or to None for a new file."""
     if staged:
-        return parse_name_status(run_git(repository.root, *diff, "--cached", repository.base))
+        return read_diff(repository, "--cached", revision).changes
+    untracked = run_git(repository.root, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
+    new_sources = [path for path in untracked if not path.endswith(b"/") and is_checked_path(os.fsdecode(path))]
+    tracked = read_diff(repository, revision)
+    if not new_sources or not tracked.has_deletions:
+        return {**tracked.changes, **{os.fsdecode(path): None for path in new_sources}}
+    return find_moves_to_untracked_files(repository, revision, new_sources)
+
+
+def find_moves_to_untracked_files(
+    repository: Repository, revision: str, new_sources: list[bytes]
+) -> dict[str, str | None]:
+    import shutil
+    import tempfile
+
     with tempfile.TemporaryDirectory() as folder:
         index_copy = Path(folder) / "index"
-        if repository.index.exists():
-            shutil.copyfile(repository.index, index_copy)
-        untracked = run_git(repository.root, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
-        new_sources = [path for path in untracked if is_checked_path(os.fsdecode(path))]
-        if new_sources:
-            run_git(repository.root, "--literal-pathspecs", "add", "--intent-to-add", "--pathspec-from-file=-",
-                    "--pathspec-file-nul", index_file=str(index_copy), stdin=b"\0".join(new_sources))
-        return parse_name_status(run_git(repository.root, *diff, repository.base, index_file=str(index_copy)))
+        shutil.copyfile(repository.index, index_copy)
+        run_git(repository.root, "--literal-pathspecs", "add", "--intent-to-add", "--sparse", "--pathspec-from-file=-",
+                "--pathspec-file-nul", index_file=str(index_copy), stdin=b"\0".join(new_sources))
+        return read_diff(repository, revision, index_file=str(index_copy)).changes
 
 
-def parse_name_status(output: bytes) -> list[ChangedFile]:
+def read_diff(repository: Repository, *arguments: str, index_file: str | None = None) -> Diff:
+    output = run_git(repository.root, "diff", "--name-status", "-z", "-M", "--diff-filter=AMRD", "--no-ext-diff",
+                     "--ignore-submodules=all", *arguments, index_file=index_file)
     fields = iter(os.fsdecode(output).split("\0")[:-1])
-    changed_files = []
+    changes, has_deletions = {}, False
     for status in fields:
         path = next(fields)
-        if status.startswith("R"):
-            changed_files.append(ChangedFile(next(fields), path))
+        if status == "D":
+            has_deletions = True
+        elif status.startswith("R"):
+            changes[next(fields)] = path
         else:
-            changed_files.append(ChangedFile(path, path if status == "M" else None))
-    return changed_files
+            changes[path] = path if status == "M" else None
+    return Diff(changes, has_deletions)
 
 
 def read_new_source(root: Path, path: str, staged: bool) -> bytes:
@@ -81,33 +90,29 @@ def read_new_source(root: Path, path: str, staged: bool) -> bytes:
     return (root / path).read_bytes()
 
 
-def list_old_names(repository: Repository, changed: ChangedFile) -> set[tuple[str, str]]:
-    old_versions = [(repository.base, changed.old_path)] if changed.old_path else []
-    old_versions += [(merge_head, changed.path) for merge_head in repository.read_merge_heads()]
-    return {
-        (old.kind, old.name)
-        for revision, path in old_versions
-        for old in find_declarations(changed.path, read_blob(repository.root, revision, path) or b"")
-    }
-
-
 def find_added_faults(repository: Repository, staged: bool) -> list[Fault]:
     root = repository.root
     allow_list = AllowList.read(root / ALLOW_FILE)
+    revisions = [repository.base, *repository.read_merge_heads()]
+    changes_by_revision = {revision: list_changes(repository, revision, staged) for revision in revisions}
+    paths_new_to_all = set.intersection(*(set(changes) for changes in changes_by_revision.values()))
     faults = []
-    for changed in list_changed_files(repository, staged):
-        if not is_checked_path(changed.path) or (root / changed.path).is_symlink():
+    for path in sorted(paths_new_to_all):
+        if not is_checked_path(path) or (root / path).is_symlink():
             continue
-        source = read_new_source(root, changed.path, staged)
+        source = read_new_source(root, path, staged)
         if not is_readable_source(source):
             continue
         faulty = {}
-        for declaration in find_declarations(changed.path, source):
+        for declaration in find_declarations(path, source):
             advice = find_fault(declaration)
             if advice and not allow_list.covers(declaration.name):
-                faulty.setdefault((declaration.kind, declaration.name), (declaration.line, advice))
-        if faulty:
-            old_names = list_old_names(repository, changed)
-            faulty = {key: found for key, found in faulty.items() if key not in old_names}
-        faults += [Fault(changed.path, line, kind, name, advice) for (kind, name), (line, advice) in faulty.items()]
-    return sorted(faults, key=lambda fault: (fault.path, fault.line))
+                key = (declaration.kind, declaration.name)
+                faulty.setdefault(key, Fault(path, declaration.line, *key, advice))
+        for revision, changes in changes_by_revision.items():
+            if faulty and (old_path := changes[path]):
+                old_source = run_git(root, "cat-file", "blob", f"{revision}:{old_path}")
+                for old in find_declarations(path, old_source):
+                    faulty.pop((old.kind, old.name), None)
+        faults += sorted(faulty.values(), key=lambda fault: fault.line)
+    return faults

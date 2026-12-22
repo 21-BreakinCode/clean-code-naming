@@ -2,8 +2,8 @@
 
 import os
 import subprocess
-from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 PATHS_IN_GIT_FOLDER = ("index", "MERGE_HEAD", "hooks", "check-naming-noted")
 
@@ -17,13 +17,7 @@ def run_git(root: Path, *arguments: str, index_file: str | None = None, stdin: b
     ).stdout
 
 
-def read_blob(root: Path, revision: str, path: str) -> bytes | None:
-    found = subprocess.run(["git", "cat-file", "blob", f"{revision}:{path}"], cwd=root, capture_output=True)
-    return found.stdout if found.returncode == 0 else None
-
-
-@dataclass(frozen=True)
-class Repository:
+class Repository(NamedTuple):
     root: Path
     index: Path
     merge_head_file: Path

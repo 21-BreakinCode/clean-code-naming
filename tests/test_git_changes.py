@@ -44,13 +44,17 @@ def test_ignores_old_names_in_a_file_that_gets_a_new_suffix(repository):
     assert added(repository) == added(repository, staged=True) == []
 
 
+@pytest.mark.parametrize("folder", ["nested", "chart.js"])
 @pytest.mark.parametrize("has_commit", [True, False])
-def test_a_nested_repository_gives_no_git_output(repository, capfd, has_commit):
-    repository.write("nested/a.py", "def user_total(): pass\n")
-    repository.run("git", "init", "-q", "nested")
+def test_a_nested_repository_gives_no_git_output(repository, capfd, has_commit, folder):
+    repository.write("old.py", "limit = 1\n")
+    repository.commit_all()
+    (repository.folder / "old.py").unlink()
+    repository.write(f"{folder}/a.py", "def user_total(): pass\n")
+    repository.run("git", "init", "-q", folder)
     if has_commit:
-        repository.run("git", "-C", "nested", "add", "-A")
-        repository.run("git", "-C", "nested", "-c", "user.name=T", "-c", "user.email=t@example.com",
+        repository.run("git", "-C", folder, "add", "-A")
+        repository.run("git", "-C", folder, "-c", "user.name=T", "-c", "user.email=t@example.com",
                        "commit", "-qm", "start")
     repository.write("[a]*.py", "plan2 = 1\n")
     assert added(repository) == [("[a]*.py", 1, "plan2")]
@@ -89,6 +93,33 @@ def test_ignores_a_submodule_named_like_a_source_file(repository):
         repository.run("git", "-C", "chart.js", *command)
     repository.run("git", "add", "-A")
     assert added(repository, staged=True) == added(repository) == []
+
+
+def test_checks_an_untracked_file_outside_the_sparse_checkout(repository):
+    repository.write("kept/old.py", "limit = 1\n")
+    repository.write("hidden/a.py", "limit = 1\n")
+    repository.commit_all()
+    repository.run("git", "sparse-checkout", "set", "kept")
+    (repository.folder / "kept/old.py").unlink()
+    repository.write("hidden/b.py", "plan2 = 1\n")
+    assert added(repository) == [("hidden/b.py", 1, "plan2")]
+
+
+def test_merge_ignores_names_of_the_other_branch_in_a_file_we_renamed(repository):
+    lines = "".join(f"limit_{letter} = 1\n" for letter in "abcdefghij")
+    repository.write("a.py", lines)
+    repository.commit_all()
+    repository.run("git", "switch", "-qc", "other")
+    repository.write("a.py", lines + "tmp = 1\n")
+    repository.commit_all()
+    repository.run("git", "switch", "-q", "main")
+    repository.run("git", "mv", "a.py", "b.py")
+    repository.commit_all()
+    repository.run("git", "merge", "--no-commit", "--no-ff", "other")
+    assert "tmp" in (repository.folder / "b.py").read_text()
+    assert added(repository) == added(repository, staged=True) == []
+    repository.write("b.py", lines + "tmp = 1\nplan2 = 1\n")
+    assert added(repository) == [("b.py", 12, "plan2")]
 
 
 def test_leaves_the_index_unchanged(repository):

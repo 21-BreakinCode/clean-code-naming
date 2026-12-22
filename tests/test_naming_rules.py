@@ -21,6 +21,8 @@ def faulty_names(path, source):
     ("a.sh", "TMP=1", "TMP"),
     ("a.js", "let data = 1", "data"),
     ("a.py", "v2 = 1", "v2"),
+    ("a.py", "résumé2 = 1", "résumé2"),
+    ("a.py", "合計_2 = 1", "合計_2"),
     ("a.js", "function userTotalé() {}", "userTotalé"),
     ("a.py", "def 合計(): pass", "合計"),
     ("a.js", "class A { #userTotal() {} }", "userTotal"),

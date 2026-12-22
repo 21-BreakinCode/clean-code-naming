@@ -1,9 +1,9 @@
 """Finds the functions and variables that a source file declares."""
 
-from dataclasses import dataclass
 from functools import cache
 from importlib import import_module
 from pathlib import PurePath
+from typing import NamedTuple
 
 from tree_sitter import Language, Node, Parser, Query, QueryCursor
 
@@ -49,8 +49,7 @@ GRAMMAR_BY_SUFFIX = {
 JAVASCRIPT_FAMILY = frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"})
 
 
-@dataclass(frozen=True)
-class Declaration:
+class Declaration(NamedTuple):
     kind: str
     name: str
     line: int
