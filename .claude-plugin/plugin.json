@@ -1,0 +1,8 @@
+{
+  "name": "clean-code-naming",
+  "description": "Flags badly named functions and variables that a change adds, at the end of a turn and at git commit. No model judges a name, and a clean change prints nothing.",
+  "version": "0.1.0",
+  "author": {
+    "name": "William Hung"
+  }
+}

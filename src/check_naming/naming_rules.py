@@ -1,0 +1,83 @@
+"""Decides whether a declared name is bad, and which names are allowed anyway."""
+
+import re
+from dataclasses import dataclass
+from fnmatch import fnmatchcase
+from functools import cache
+from importlib.resources import files
+from pathlib import Path
+
+from check_naming.declared_names import JAVASCRIPT_FAMILY, Declaration
+
+VERB_FAULT = "start the function name with a verb"
+VAGUE_FAULT = "say what the variable holds"
+COUNTER_FAULT = "replace the number with a meaning"
+
+ALLOWED_FIRST_WORDS = frozenset(
+    "is has can should will did was are to from on with as by new main test before after".split()
+)
+VAGUE_NAMES = frozenset("tmp temp data obj val foo bar stuff thing".split())
+TECHNICAL_WORDS = frozenset(
+    "sha1 sha256 sha384 sha512 md5 utf8 utf16 utf32 base32 base64 b64 ipv4 ipv6 mp3 mp4 h264 h265 "
+    "bm25 bcp47 iso8601 rfc3339 oauth2 http2 http3 s3 ec2 k8s x86 x64 es5 es6 win32 "
+    "int8 int16 int32 int64 uint8 uint16 uint32 uint64 float32 float64".split()
+)
+WORD_PATTERN = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
+COUNTER_PATTERN = re.compile(r"(?:^|[a-z_])([A-Z]?[a-z]+|[A-Z]+)_?\d+$")
+
+
+@cache
+def read_verbs() -> frozenset[str]:
+    word_folder = files("check_naming") / "words"
+    lines = [
+        line
+        for file_name in ("wordnet_verbs.txt", "code_verbs.txt")
+        for line in (word_folder / file_name).read_text().splitlines()
+    ]
+    return frozenset(line for line in lines if not line.startswith("#"))
+
+
+def is_exempt_from_verb_rule(declaration: Declaration) -> bool:
+    name = declaration.name
+    if declaration.is_property or not name.isascii():
+        return True
+    if declaration.suffix in JAVASCRIPT_FAMILY:
+        return name == "constructor" or name[0].isupper()
+    return declaration.suffix == ".py" and name.startswith("__") and name.endswith("__")
+
+
+def find_fault(declaration: Declaration) -> str | None:
+    name = declaration.name
+    if declaration.kind == "function":
+        words = WORD_PATTERN.findall(name)
+        if is_exempt_from_verb_rule(declaration) or not words:
+            return None
+        first_word = words[0].lower()
+        return None if first_word in ALLOWED_FIRST_WORDS or first_word in read_verbs() else VERB_FAULT
+    if name.strip("_").lower() in VAGUE_NAMES:
+        return VAGUE_FAULT
+    return COUNTER_FAULT if ends_in_counter(name) else None
+
+
+def ends_in_counter(name: str) -> bool:
+    counted = COUNTER_PATTERN.search(name)
+    if counted is None:
+        return False
+    is_coordinate = len(name.strip("_")) == 2
+    last_word = name[counted.start(1):].replace("_", "").lower()
+    return not is_coordinate and last_word not in TECHNICAL_WORDS
+
+
+@dataclass(frozen=True)
+class AllowList:
+    patterns: tuple[str, ...]
+
+    @classmethod
+    def read(cls, allow_file: Path) -> "AllowList":
+        if not allow_file.is_file():
+            return cls(())
+        lines = [line.strip() for line in allow_file.read_text().splitlines()]
+        return cls(tuple(line for line in lines if line and not line.startswith("#")))
+
+    def covers(self, name: str) -> bool:
+        return any(fnmatchcase(name, pattern) for pattern in self.patterns)

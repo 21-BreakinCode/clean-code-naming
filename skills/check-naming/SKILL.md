@@ -1,0 +1,17 @@
+---
+name: check-naming
+description: Check the names that the current change adds, or switch the automatic check on or off for this repository.
+argument-hint: "[on | off]"
+disable-model-invocation: true
+allowed-tools: Bash(uv run *)
+---
+
+Run this command in the user's repository:
+
+```sh
+uv run -q --frozen --no-dev --project "${CLAUDE_PLUGIN_ROOT}" check-naming $ARGUMENTS
+```
+
+- **No output:** all new names pass. Say so in one line.
+- **A list of names:** rename each one and its uses, then run the command again. If a name is right as it is, ask the user before you add it to `.check-naming-allow`.
+- **After `on` or `off`:** report the line it printed.
