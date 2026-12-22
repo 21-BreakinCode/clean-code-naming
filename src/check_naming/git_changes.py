@@ -101,6 +101,8 @@ def find_added_faults(repository: Repository, staged: bool) -> list[Fault]:
     for path in sorted(paths_new_to_all):
         if not is_checked_path(path) or (root / path).is_symlink():
             continue
+        if not staged and not (root / path).is_file():
+            continue
         source = read_new_source(root, path, staged)
         if not is_readable_source(source):
             continue

@@ -124,6 +124,15 @@ def test_works_in_a_clone_without_an_index(repository):
     assert added(repository) == [("b.py", 1, "plan2")]
 
 
+def test_skips_a_file_that_the_sparse_checkout_removed_before_the_first_commit(repository):
+    repository.write("kept/a.py", "plan2 = 1\n")
+    repository.write("hidden/b.py", "limit = 1\n")
+    repository.run("git", "add", "-A")
+    repository.run("git", "sparse-checkout", "set", "kept")
+    assert not (repository.folder / "hidden/b.py").exists()
+    assert added(repository) == [("kept/a.py", 1, "plan2")]
+
+
 def test_merge_ignores_names_of_the_other_branch_in_a_file_we_renamed(repository):
     lines = "".join(f"limit_{letter} = 1\n" for letter in "abcdefghij")
     repository.write("a.py", lines)
