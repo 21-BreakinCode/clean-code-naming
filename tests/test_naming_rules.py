@@ -44,6 +44,7 @@ def test_flags_a_bad_name(path, source, name):
     ("a.js", "class A { get size() { return 1 } }"),
     ("a.tsx", "function UserCard() { return <b/> }"),
     ("a.go", "package a\nfunc parseURL() {}\nfunc TestTotal() {}"),
+    ("a.py", "caféSha256 = 1\nJSONIPv4 = 1"),
     ("a.py", "JSONBase64 = 1\nparseXMLUtf8 = 1\nhmacHMACSha256 = 1"),
     ("a.js", "const $md5 = 1"),
     ("a.py", "getIPv4 = 1\nuseOAuth2 = 1\nsha_256 = 1\nfileMd5 = 1\nHASH_SHA256 = 1"),
