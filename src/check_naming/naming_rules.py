@@ -24,7 +24,7 @@ TECHNICAL_WORDS = frozenset(
 )
 WORD_PATTERN = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
 COUNTER_PATTERN = re.compile(r"[^\W\d_]_?\d+$")
-WORD_START = r"(?:^|_|(?<=[a-z0-9])(?=[A-Z]))"
+WORD_START = r"(?:^|_|\$|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))"
 TECHNICAL_ENDING_PATTERN = re.compile(
     WORD_START + "(?i:" + "|".join(re.sub(r"(?=\d+$)", "_?", word, count=1) for word in TECHNICAL_WORDS) + ")$"
 )
