@@ -42,7 +42,8 @@ These names pass:
 
 - Functions that start with `is`, `has`, `can`, `should`, `will`, `did`, `was`, `are`, `to`, `from`, `on`, `with`, `as`, `by`, `new`, `main`, `test`, `before` or `after`.
 - Constructors, properties, Python dunder methods, and JavaScript or TypeScript functions that start with a capital, such as React components.
-- Technical words such as `sha256` and `utf8`, and coordinates such as `x1`.
+- Technical words such as `sha256` and `utf8`, and the coordinates `x`, `y` and `z` with a number from 0 to 3.
+- Names that came in from the other branch of a merge.
 
 The check does not read parameters, loop variables or destructuring. It skips minified files, `vendor`, `dist` and `node_modules` folders, files over 300 KB, and files with a line over 2,000 characters.
 

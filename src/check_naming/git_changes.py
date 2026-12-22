@@ -9,7 +9,7 @@ from pathlib import Path, PurePath
 
 from check_naming.declared_names import GRAMMAR_BY_SUFFIX, find_declarations
 from check_naming.naming_rules import AllowList, find_fault
-from check_naming.repository import Repository, run_git
+from check_naming.repository import Repository, read_blob, run_git
 
 ALLOW_FILE = ".check-naming-allow"
 SKIPPED_FOLDERS = frozenset({"vendor", "dist", "node_modules"})
@@ -55,7 +55,11 @@ def list_changed_files(repository: Repository, staged: bool) -> list[ChangedFile
         index_copy = Path(folder) / "index"
         if repository.index.exists():
             shutil.copyfile(repository.index, index_copy)
-        run_git(repository.root, "add", "--intent-to-add", "--all", index_file=str(index_copy))
+        untracked = run_git(repository.root, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
+        new_sources = [path for path in untracked if is_checked_path(os.fsdecode(path))]
+        if new_sources:
+            run_git(repository.root, "--literal-pathspecs", "add", "--intent-to-add", "--pathspec-from-file=-",
+                    "--pathspec-file-nul", index_file=str(index_copy), stdin=b"\0".join(new_sources))
         return parse_name_status(run_git(repository.root, *diff, repository.base, index_file=str(index_copy)))
 
 
@@ -77,6 +81,16 @@ def read_new_source(root: Path, path: str, staged: bool) -> bytes:
     return (root / path).read_bytes()
 
 
+def list_old_names(repository: Repository, changed: ChangedFile) -> set[tuple[str, str]]:
+    old_versions = [(repository.base, changed.old_path)] if changed.old_path else []
+    old_versions += [(merge_head, changed.path) for merge_head in repository.read_merge_heads()]
+    return {
+        (old.kind, old.name)
+        for revision, path in old_versions
+        for old in find_declarations(changed.path, read_blob(repository.root, revision, path) or b"")
+    }
+
+
 def find_added_faults(repository: Repository, staged: bool) -> list[Fault]:
     root = repository.root
     allow_list = AllowList.read(root / ALLOW_FILE)
@@ -92,9 +106,8 @@ def find_added_faults(repository: Repository, staged: bool) -> list[Fault]:
             advice = find_fault(declaration)
             if advice and not allow_list.covers(declaration.name):
                 faulty.setdefault((declaration.kind, declaration.name), (declaration.line, advice))
-        if faulty and changed.old_path:
-            old_source = run_git(root, "cat-file", "blob", f"{repository.base}:{changed.old_path}")
-            old_names = {(old.kind, old.name) for old in find_declarations(changed.old_path, old_source)}
+        if faulty:
+            old_names = list_old_names(repository, changed)
             faulty = {key: found for key, found in faulty.items() if key not in old_names}
         faults += [Fault(changed.path, line, kind, name, advice) for (kind, name), (line, advice) in faulty.items()]
     return sorted(faults, key=lambda fault: (fault.path, fault.line))

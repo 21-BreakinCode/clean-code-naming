@@ -20,6 +20,10 @@ def faulty_names(path, source):
     ("a.py", "tmp = 1", "tmp"),
     ("a.sh", "TMP=1", "TMP"),
     ("a.js", "let data = 1", "data"),
+    ("a.py", "v2 = 1", "v2"),
+    ("a.js", "function userTotalé() {}", "userTotalé"),
+    ("a.py", "def 合計(): pass", "合計"),
+    ("a.js", "class A { #userTotal() {} }", "userTotal"),
 ])
 def test_flags_a_bad_name(path, source, name):
     assert faulty_names(path, source) == {name}
@@ -37,7 +41,7 @@ def test_flags_a_bad_name(path, source, name):
     ("a.tsx", "function UserCard() { return <b/> }"),
     ("a.go", "package a\nfunc parseURL() {}\nfunc TestTotal() {}"),
     ("a.py", "sha256 = 1\nutf8 = 1\nsecret_b64 = 1\nIPV4 = 1"),
-    ("a.py", "x1 = 1\nresult = 1\nitem = 1\ninfo = 1\n_ = 1"),
+    ("a.py", "x1 = 1\ny2 = 1\nresult = 1\nitem = 1\ninfo = 1\n_ = 1"),
 ])
 def test_passes_a_good_name(path, source):
     assert faulty_names(path, source) == set()
@@ -50,6 +54,12 @@ def test_allow_list_takes_names_wildcards_and_comments(tmp_path):
     assert allowed.covers("ar_log") and allowed.covers("plan2")
     assert not allowed.covers("user_total")
     assert not AllowList.read(tmp_path / "missing").covers("plan2")
+
+
+def test_allow_list_reads_a_byte_order_mark_and_other_encodings(tmp_path):
+    allow_file = tmp_path / ".check-naming-allow"
+    allow_file.write_bytes(b"\xef\xbb\xbfplan2\n# caf\xe9\n")
+    assert AllowList.read(allow_file).covers("plan2")
 
 
 def test_allowed_and_minified_names_are_not_reported(repository):

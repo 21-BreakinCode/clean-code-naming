@@ -40,7 +40,7 @@ def test_commit_passes_with_one_line_when_the_command_is_missing(repository):
     assert "not installed" in passed.stderr
 
 
-def test_merge_commit_does_not_check_the_other_branch(repository):
+def test_merge_commit_checks_only_names_new_to_both_branches(repository):
     repository.write("a.py", "limit = 1\n")
     repository.commit_all()
     repository.run("git", "switch", "-qc", "other")
@@ -52,6 +52,10 @@ def test_merge_commit_does_not_check_the_other_branch(repository):
     repository.commit_all()
     repository.switch_on()
     assert repository.run("git", "merge", "other", check=False).returncode != 0
+    repository.write("a.py", "limit = 4\ntmp = 4\n")
+    stopped = commit(repository)
+    assert stopped.returncode != 0
+    assert "a.py:2 tmp" in stopped.stderr and "user_total" not in stopped.stderr
     repository.write("a.py", "limit = 4\n")
     assert commit(repository).returncode == 0
 

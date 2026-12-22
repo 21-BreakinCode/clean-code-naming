@@ -8,23 +8,31 @@ from pathlib import Path
 PATHS_IN_GIT_FOLDER = ("index", "MERGE_HEAD", "hooks", "check-naming-noted")
 
 
-def run_git(root: Path, *arguments: str, index_file: str | None = None) -> bytes:
+def run_git(root: Path, *arguments: str, index_file: str | None = None, stdin: bytes = b"") -> bytes:
     environment = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
     if index_file:
         environment["GIT_INDEX_FILE"] = index_file
     return subprocess.run(
-        ["git", *arguments], cwd=root, env=environment, stdout=subprocess.PIPE, check=True
+        ["git", *arguments], cwd=root, env=environment, input=stdin, stdout=subprocess.PIPE, check=True
     ).stdout
+
+
+def read_blob(root: Path, revision: str, path: str) -> bytes | None:
+    found = subprocess.run(["git", "cat-file", "blob", f"{revision}:{path}"], cwd=root, capture_output=True)
+    return found.stdout if found.returncode == 0 else None
 
 
 @dataclass(frozen=True)
 class Repository:
     root: Path
     index: Path
-    merge_head: Path
+    merge_head_file: Path
     hooks_folder: Path
     noted_file: Path
     base: str
+
+    def read_merge_heads(self) -> list[str]:
+        return self.merge_head_file.read_text().split() if self.merge_head_file.exists() else []
 
 
 def find_repository(folder: Path) -> Repository | None:

@@ -72,8 +72,6 @@ def check(staged: bool) -> None:
     from check_naming.git_changes import find_added_faults
 
     repository = find_repository_or_exit()
-    if staged and repository.merge_head.exists():
-        return
     faults = find_added_faults(repository, staged)
     if faults:
         sys.exit(format_faults(faults))

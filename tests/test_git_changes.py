@@ -1,3 +1,5 @@
+import pytest
+
 from check_naming.git_changes import find_added_faults
 from check_naming.repository import find_repository
 
@@ -33,6 +35,26 @@ def test_ignores_old_names_in_a_moved_file(repository):
     repository.commit_all()
     repository.run("git", "mv", "a.py", "b.py")
     assert added(repository) == added(repository, staged=True) == []
+
+
+def test_ignores_old_names_in_a_file_that_gets_a_new_suffix(repository):
+    repository.write("build", "user_total() { :; }\n" + "limit=1\n" * 9)
+    repository.commit_all()
+    repository.run("git", "mv", "build", "build.sh")
+    assert added(repository) == added(repository, staged=True) == []
+
+
+@pytest.mark.parametrize("has_commit", [True, False])
+def test_a_nested_repository_gives_no_git_output(repository, capfd, has_commit):
+    repository.write("nested/a.py", "def user_total(): pass\n")
+    repository.run("git", "init", "-q", "nested")
+    if has_commit:
+        repository.run("git", "-C", "nested", "add", "-A")
+        repository.run("git", "-C", "nested", "-c", "user.name=T", "-c", "user.email=t@example.com",
+                       "commit", "-qm", "start")
+    repository.write("[a]*.py", "plan2 = 1\n")
+    assert added(repository) == [("[a]*.py", 1, "plan2")]
+    assert capfd.readouterr() == ("", "")
 
 
 def test_ignores_old_names_in_a_file_moved_without_git(repository):

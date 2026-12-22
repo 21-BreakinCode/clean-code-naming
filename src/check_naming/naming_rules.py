@@ -20,6 +20,7 @@ VAGUE_NAMES = frozenset("tmp temp data obj val foo bar stuff thing".split())
 TECHNICAL_WORDS = frozenset(
     "sha1 sha256 sha384 sha512 md5 utf8 utf16 utf32 base32 base64 b64 ipv4 ipv6 mp3 mp4 h264 h265 "
     "bm25 bcp47 iso8601 rfc3339 oauth2 http2 http3 s3 ec2 k8s x86 x64 es5 es6 win32 "
+    "x0 x1 x2 x3 y0 y1 y2 y3 z0 z1 z2 z3 "
     "int8 int16 int32 int64 uint8 uint16 uint32 uint64 float32 float64".split()
 )
 WORD_PATTERN = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
@@ -39,7 +40,7 @@ def read_verbs() -> frozenset[str]:
 
 def is_exempt_from_verb_rule(declaration: Declaration) -> bool:
     name = declaration.name
-    if declaration.is_property or not name.isascii():
+    if declaration.is_property:
         return True
     if declaration.suffix in JAVASCRIPT_FAMILY:
         return name == "constructor" or name[0].isupper()
@@ -50,9 +51,9 @@ def find_fault(declaration: Declaration) -> str | None:
     name = declaration.name
     if declaration.kind == "function":
         words = WORD_PATTERN.findall(name)
-        if is_exempt_from_verb_rule(declaration) or not words:
+        if is_exempt_from_verb_rule(declaration) or not any(map(str.isalpha, name)):
             return None
-        first_word = words[0].lower()
+        first_word = words[0].lower() if words else name
         return None if first_word in ALLOWED_FIRST_WORDS or first_word in read_verbs() else VERB_FAULT
     if name.strip("_").lower() in VAGUE_NAMES:
         return VAGUE_FAULT
@@ -63,9 +64,8 @@ def ends_in_counter(name: str) -> bool:
     counted = COUNTER_PATTERN.search(name)
     if counted is None:
         return False
-    is_coordinate = len(name.strip("_")) == 2
     last_word = name[counted.start(1):].replace("_", "").lower()
-    return not is_coordinate and last_word not in TECHNICAL_WORDS
+    return last_word not in TECHNICAL_WORDS
 
 
 @dataclass(frozen=True)
@@ -76,7 +76,7 @@ class AllowList:
     def read(cls, allow_file: Path) -> "AllowList":
         if not allow_file.is_file():
             return cls(())
-        lines = [line.strip() for line in allow_file.read_text().splitlines()]
+        lines = [line.strip() for line in allow_file.read_text("utf-8-sig", errors="replace").splitlines()]
         return cls(tuple(line for line in lines if line and not line.startswith("#")))
 
     def covers(self, name: str) -> bool:

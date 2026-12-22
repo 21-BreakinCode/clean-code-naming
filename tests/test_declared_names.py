@@ -47,6 +47,12 @@ def test_finds_the_exact_declarations(path):
     assert found == functions + variables
 
 
+@pytest.mark.parametrize("path", ["a.js", "a.ts"])
+def test_finds_private_methods_and_function_fields(path):
+    source = b"class A { #load() {} #save = () => 1; close = function () {}; get #size() { return 1 } limit = 1 }"
+    assert sorted(found.name for found in find_declarations(path, source)) == ["close", "load", "save", "size"]
+
+
 def test_reports_the_line_of_a_declaration():
     [declaration] = find_declarations("a.py", b"\n\ntotal = 1\n")
     assert declaration.line == 3
