@@ -1,0 +1,10 @@
+{
+  "tagline": {
+    "text": "標出變更中新增的不良函式與變數名稱",
+    "translatedFrom": "Flags badly named functions and variables that a change adds"
+  },
+  "summary": {
+    "text": "外掛檢查變更中新增的名稱。檢查的時機有三個：Claude Code 回合結束時、git commit 時，以及執行 `/clean-code-naming:check-naming` 時。函式名稱要以動詞開頭。變數名稱不可含糊，例如 `tmp`，也不可用編號結尾，例如 `plan2`。每個不良名稱都要改名，或加入 `.check-naming-allow`，commit 才會通過。Tree-sitter 找出 Python、JavaScript、TypeScript、shell 與 Go 的名稱，再用單字表檢查，所以不用模型判斷名稱。名稱都沒問題時，外掛不輸出任何內容。檢查預設關閉，在 repo 中輸入 `/clean-code-naming:check-naming on` 才會開啟。外掛需要 uv。",
+    "translatedFrom": "Checks the names that a change adds, at the end of a Claude Code turn, at git commit, and from `/clean-code-naming:check-naming`. A function starts with a verb. A variable is not vague, such as `tmp`, and does not end in a counter, such as `plan2`. A commit stops until each bad name is renamed or added to `.check-naming-allow`. Tree-sitter finds the names in Python, JavaScript, TypeScript, shell and Go, and a word list checks them, so no model judges a name. A clean change prints nothing. The check is off until you type `/clean-code-naming:check-naming on` in a repository. It needs uv."
+  }
+}

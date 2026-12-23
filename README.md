@@ -12,18 +12,9 @@ git commit ──────┼─▶ check-naming ─┬─ all pass ─▶ no
 
 ## Install
 
-You need [Claude Code](https://code.claude.com/docs), git, [uv](https://docs.astral.sh/uv/), and read access to this private repository.
+You need [Claude Code](https://code.claude.com/docs), git and [uv](https://docs.astral.sh/uv/).
 
-**1. Get the plugin.** Clone it, and load it when you start Claude Code:
-
-```sh
-git clone https://github.com/21-BreakinCode/clean-code-naming.git ~/clean-code-naming
-claude --plugin-dir ~/clean-code-naming
-```
-
-`--plugin-dir` loads the plugin for one session. Pass it each time you start Claude Code.
-
-The plugin is not in the `21-cc-plugins` marketplace yet. After it is listed there, these commands install it for every session:
+**1. Install the plugin** from the `21-cc-plugins` marketplace:
 
 ```sh
 claude plugin marketplace add 21-BreakinCode/cc-plugins
@@ -40,10 +31,10 @@ This installs the `check-naming` command on your computer and adds a git hook to
 
 ## Update
 
-| Installed from | Get the new version |
-|---|---|
-| A clone | `git -C ~/clean-code-naming pull` |
-| The marketplace | `claude plugin marketplace update 21-cc-plugins`, then `claude plugin update clean-code-naming@21-cc-plugins` |
+```sh
+claude plugin marketplace update 21-cc-plugins
+claude plugin update clean-code-naming@21-cc-plugins
+```
 
 Then restart Claude Code, and type `/clean-code-naming:check-naming on` in one repository that is switched on. The git hooks and the turn-end check use the installed command, and only `on` updates it. All your repositories share that command, so once is enough.
 
@@ -51,7 +42,7 @@ Then restart Claude Code, and type `/clean-code-naming:check-naming on` in one r
 
 1. In each repository that is switched on, type `/clean-code-naming:check-naming off`.
 2. Remove the command: `uv tool uninstall check-naming`.
-3. Delete the clone, or run `claude plugin uninstall clean-code-naming@21-cc-plugins`.
+3. Remove the plugin: `claude plugin uninstall clean-code-naming@21-cc-plugins`.
 
 ## Use
 
@@ -95,6 +86,7 @@ repo_roots
 ## Develop
 
 ```sh
+claude --plugin-dir .        # load the plugin from a clone, for one session
 uv run pytest
 uv run python tests/measure_budget.py
 uv run python tests/measure_noise.py <repository>...
