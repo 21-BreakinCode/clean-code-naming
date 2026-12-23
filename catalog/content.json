@@ -1,0 +1,7 @@
+{
+  "tagline": "Flags badly named functions and variables that a change adds",
+  "summary": "Checks the names that a change adds, at the end of a Claude Code turn, at git commit, and from `/clean-code-naming:check-naming`. A function starts with a verb. A variable is not vague, such as `tmp`, and does not end in a counter, such as `plan2`. A commit stops until each bad name is renamed or added to `.check-naming-allow`. Tree-sitter finds the names in Python, JavaScript, TypeScript, shell and Go, and a word list checks them, so no model judges a name. A clean change prints nothing. The check is off until you type `/clean-code-naming:check-naming on` in a repository. It needs uv.",
+  "category": "review",
+  "dependsOn": [],
+  "config": []
+}

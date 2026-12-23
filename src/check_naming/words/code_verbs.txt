@@ -1,0 +1,23 @@
+# Verbs that programmers use and WordNet does not hold.
+async
+cleanup
+debounce
+dedupe
+dequeue
+deserialize
+enqueue
+fmt
+init
+lint
+ls
+memoize
+mkdir
+rerender
+rm
+setup
+stringify
+teardown
+tokenize
+unmount
+untar
+upsert

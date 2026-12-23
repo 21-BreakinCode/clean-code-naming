@@ -1,0 +1,16 @@
+{
+  "description": "At the end of a turn, tell Claude which badly named functions and variables the change added. It runs only in a repository that is switched on, names each one once, and prints nothing when all names pass.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PATH=\"$PATH:$HOME/.local/bin\"; command -v check-naming >/dev/null 2>&1 || exit 0; exec check-naming turn-end",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}
