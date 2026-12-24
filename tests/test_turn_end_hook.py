@@ -39,16 +39,18 @@ def test_a_folder_outside_git_gives_no_output(repository):
     assert repository.end_turn() == ""
 
 
-def test_a_read_only_git_folder_still_gives_the_note(repository):
-    git_folder = repository.folder / ".git"
+def test_a_read_only_repository_still_gives_the_note(repository):
+    repository.write("old.py", "limit = 1\n")
+    repository.commit_all()
+    (repository.folder / "old.py").unlink()
     repository.write("a.py", "def user_total(): pass\n")
-    git_folder.chmod(0o555)
+    repository.run("chmod", "-R", "a-w", ".git")
     try:
         assert "user_total" in read_note(repository.end_turn())
         repository.write("a.py", "def count_users(): pass\n")
         assert repository.end_turn() == ""
     finally:
-        git_folder.chmod(0o755)
+        repository.run("chmod", "-R", "u+w", ".git")
 
 
 def test_a_deleted_folder_gives_no_output(repository):
@@ -56,9 +58,14 @@ def test_a_deleted_folder_gives_no_output(repository):
 
 
 def test_a_very_large_change_is_skipped(repository):
+    repository.write("a.py", "def user_total(): pass\n")
+    assert "user_total" in read_note(repository.end_turn())
+
     for number in range(MAX_TURN_END_FILES):
         repository.write(f"many/file{number}.py", "")
-    repository.write("a.py", "def user_total(): pass\n")
+    repository.write("b.py", "plan2 = 1\n")
     assert repository.end_turn() == ""
-    (repository.folder / "many/file0.py").unlink()
-    assert "user_total" in read_note(repository.end_turn())
+
+    repository.run("rm", "-r", "many")
+    note = read_note(repository.end_turn())
+    assert "plan2" in note and "user_total" not in note

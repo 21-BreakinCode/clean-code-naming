@@ -94,9 +94,12 @@ def note_turn_end() -> None:
     if repository is None or repository.off_marker.exists():
         return
 
-    from check_naming.git_changes import find_added_faults
+    from check_naming.git_changes import TooManyFilesError, find_added_faults
 
-    faults = find_added_faults(repository, staged=False, max_files=MAX_TURN_END_FILES)
+    try:
+        faults = find_added_faults(repository, staged=False, max_files=MAX_TURN_END_FILES)
+    except TooManyFilesError:
+        return
     noted_file = repository.noted_file
     noted_text = noted_file.read_text() if noted_file.exists() else ""
     unseen = [fault for fault in faults if f"{fault.kind} {fault.name}" not in noted_text.splitlines()]

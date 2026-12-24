@@ -3,6 +3,7 @@
 import math
 import os
 import re
+import subprocess
 from pathlib import Path, PurePath
 from typing import NamedTuple
 
@@ -15,6 +16,10 @@ SKIPPED_FOLDERS = frozenset({"vendor", "dist", "node_modules"})
 MAX_FILE_BYTES = 300_000
 MAX_LINE_BYTES = 2_000
 LONG_LINE = re.compile(rb"[^\n]{%d}" % (MAX_LINE_BYTES + 1))
+
+
+class TooManyFilesError(Exception):
+    """The change holds more source files than the caller allows."""
 
 
 class Fault(NamedTuple):
@@ -43,16 +48,21 @@ def is_readable_source(source: bytes) -> bool:
     return len(source) <= MAX_FILE_BYTES and not LONG_LINE.search(source)
 
 
-def list_changes(repository: Repository, revision: str, staged: bool) -> dict[str, str | None]:
+def list_changes(repository: Repository, revision: str, staged: bool, max_files: float) -> dict[str, str | None]:
     """Maps each path that differs from the revision to its old path, or to None for a new file."""
     if staged:
         return read_diff(repository, "--cached", revision).changes
     untracked = run_git(repository.root, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
     new_sources = [path for path in untracked if not path.endswith(b"/") and is_checked_path(os.fsdecode(path))]
+    if len(new_sources) > max_files:
+        raise TooManyFilesError
     tracked = read_diff(repository, revision)
-    if not new_sources or not tracked.has_deletions:
-        return {**tracked.changes, **{os.fsdecode(path): None for path in new_sources}}
-    return find_moves_to_untracked_files(repository, revision, new_sources)
+    if new_sources and tracked.has_deletions:
+        try:
+            return find_moves_to_untracked_files(repository, revision, new_sources)
+        except subprocess.CalledProcessError:
+            pass  # A read-only repository cannot search for moves, so each new file counts as new.
+    return {**tracked.changes, **{os.fsdecode(path): None for path in new_sources}}
 
 
 def find_moves_to_untracked_files(
@@ -96,11 +106,11 @@ def find_added_faults(repository: Repository, staged: bool, max_files: float = m
     root = repository.root
     allow_list = AllowList.read(root / ALLOW_FILE)
     revisions = [repository.base, *repository.read_merge_heads()]
-    changes_by_revision = {revision: list_changes(repository, revision, staged) for revision in revisions}
+    changes_by_revision = {revision: list_changes(repository, revision, staged, max_files) for revision in revisions}
     paths_new_to_all = set.intersection(*(set(changes) for changes in changes_by_revision.values()))
     checked_paths = [path for path in sorted(paths_new_to_all) if is_checked_path(path)]
     if len(checked_paths) > max_files:
-        return []
+        raise TooManyFilesError
     faults = []
     for path in checked_paths:
         if (root / path).is_symlink():
