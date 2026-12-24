@@ -9,21 +9,26 @@ import tempfile
 import time
 from pathlib import Path
 
-from check_naming.cli import HOOK_TEXT
-
 COMMAND = str(Path(sys.executable).parent / "check-naming")
+PLUGIN_ROOT = Path(__file__).parents[1]
+TURN_END_HOOK = json.loads((PLUGIN_ROOT / "hooks/hooks.json").read_text())["hooks"]["Stop"][0]["hooks"][0]["command"]
 BAD_NAMES = [f"user_total_{letter}{other}" for letter in "abcde" for other in "abcdefghij"]
 WARM_RUNS = 10
 MAX_LINES = 12
 MAX_MEDIAN_SECONDS = 1
 
 
-def run(folder, *arguments, stdin=None):
-    return subprocess.run([COMMAND, *arguments], cwd=folder, input=stdin, capture_output=True, text=True)
+def run(folder, *command, stdin=None):
+    environment = {**os.environ, "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)}
+    return subprocess.run(command, cwd=folder, env=environment, input=stdin, capture_output=True, text=True)
+
+
+def check(folder):
+    return run(folder, COMMAND, "check")
 
 
 def end_turn(folder):
-    return run(folder, "turn-end", stdin=json.dumps({"cwd": str(folder), "stop_hook_active": False}))
+    return run(folder, "sh", "-c", TURN_END_HOOK, stdin=json.dumps({"cwd": str(folder), "stop_hook_active": False}))
 
 
 def check_name_lines(label, text):
@@ -40,8 +45,6 @@ def main():
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary).resolve()
         subprocess.run(["git", "init", "-q", str(folder)], check=True)
-        (folder / ".git/hooks").mkdir(exist_ok=True)
-        (folder / ".git/hooks/pre-commit").write_text(HOOK_TEXT)
         for number in range(20):
             suffix = (".py", ".js", ".ts", ".sh", ".go")[number % 5]
             source = {
@@ -51,11 +54,11 @@ def main():
             }[suffix]
             (folder / f"good{number}{suffix}").write_text(source * (1 if suffix == ".go" else 50))
 
-        for label, clean in (("check, clean", run(folder, "check")), ("turn end, clean", end_turn(folder))):
+        for label, clean in (("check, clean", check(folder)), ("turn end, clean", end_turn(folder))):
             print(f"{label}: exit {clean.returncode}, {len(clean.stdout + clean.stderr)} bytes")
             assert clean.returncode == 0 and clean.stdout + clean.stderr == "", f"{label} is not silent"
 
-        for label, action in (("check", lambda: run(folder, "check")), ("turn end", lambda: end_turn(folder))):
+        for label, action in (("check", lambda: check(folder)), ("turn end", lambda: end_turn(folder))):
             seconds = []
             for _ in range(WARM_RUNS):
                 started = time.perf_counter()
@@ -66,7 +69,7 @@ def main():
             assert median < MAX_MEDIAN_SECONDS, f"{label} is too slow"
 
         (folder / "bad.py").write_text("".join(f"def {name}(): pass\n" for name in BAD_NAMES))
-        check_name_lines("check, 50 bad names", run(folder, "check").stderr)
+        check_name_lines("check, 50 bad names", check(folder).stderr)
         note = json.loads(end_turn(folder).stdout)["hookSpecificOutput"]["additionalContext"]
         check_name_lines("turn end, 50 bad names", note)
 

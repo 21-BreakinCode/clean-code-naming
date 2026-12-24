@@ -1,6 +1,6 @@
 ---
 name: check-naming
-description: Check the names that the current change adds, or switch the automatic check on or off for this repository.
+description: Check the names that the current change adds, silence the end-of-turn check in this repository (off), or also check each git commit here (on).
 argument-hint: "[on | off]"
 disable-model-invocation: true
 allowed-tools: Bash(uv run *)

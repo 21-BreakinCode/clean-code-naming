@@ -6,28 +6,39 @@ It checks only new names, so old code stays quiet. No model judges a name: tree-
 
 ```
 agent ends turn ─┐
-git commit ──────┼─▶ check-naming ─┬─ all pass ─▶ no output
-/check-naming ───┘                 └─ bad name ─▶ one line per name
+/check-naming ───┼─▶ check-naming ─┬─ all pass ─▶ no output
+git commit ──────┘                 └─ bad name ─▶ one line per name
+(only after "on")
 ```
 
 ## Install
 
 You need [Claude Code](https://code.claude.com/docs), git and [uv](https://docs.astral.sh/uv/).
 
-**1. Install the plugin** from the `21-cc-plugins` marketplace:
+Install the plugin from the `21-cc-plugins` marketplace:
 
 ```sh
 claude plugin marketplace add 21-BreakinCode/cc-plugins
 claude plugin install clean-code-naming@21-cc-plugins
 ```
 
-**2. Switch it on.** Nothing is checked until you do this. In Claude Code, inside each repository that you want checked, type:
+Then start a new Claude Code session. The end-of-turn check is now on in every git repository, and you type no command. The first check after an install or an update takes a few seconds, because uv prepares the checker.
+
+To silence one repository, type this in it:
+
+```
+/clean-code-naming:check-naming off
+```
+
+## Stop commits too
+
+The plugin does not touch your commits by itself. To also stop each commit that adds a bad name, type this in the repository:
 
 ```
 /clean-code-naming:check-naming on
 ```
 
-This installs the `check-naming` command on your computer and adds a git hook to the repository. If the repository already has a `pre-commit` hook, `on` changes nothing and prints the line to add to it.
+This installs the `check-naming` command on your computer and adds a git hook to the repository. If the repository already has a `pre-commit` hook, `on` leaves it as it is and prints the line to add to it.
 
 ## Update
 
@@ -36,11 +47,13 @@ claude plugin marketplace update 21-cc-plugins
 claude plugin update clean-code-naming@21-cc-plugins
 ```
 
-Then restart Claude Code, and type `/clean-code-naming:check-naming on` in one repository that is switched on. The git hooks and the turn-end check use the installed command, and only `on` updates it. All your repositories share that command, so once is enough.
+Then restart Claude Code. If you use the git hook, also type `/clean-code-naming:check-naming on` in one repository that has it. The git hooks use the installed command, and only `on` updates it. All your repositories share that command, so once is enough.
 
 ## Uninstall
 
-1. In each repository that is switched on, type `/clean-code-naming:check-naming off`.
+If you never typed `on`, only step 3 applies.
+
+1. In each repository where you typed `on`, type `/clean-code-naming:check-naming off`.
 2. Remove the command: `uv tool uninstall check-naming`.
 3. Remove the plugin: `claude plugin uninstall clean-code-naming@21-cc-plugins`.
 
@@ -49,8 +62,10 @@ Then restart Claude Code, and type `/clean-code-naming:check-naming on` in one r
 | Command | What it does |
 |---|---|
 | `/clean-code-naming:check-naming` | Checks the current change now |
-| `/clean-code-naming:check-naming on` | Switches the check on for this repository |
-| `/clean-code-naming:check-naming off` | Removes the git hook, which also stops the turn-end check |
+| `/clean-code-naming:check-naming off` | Silences the end-of-turn check in this repository and its worktrees, and removes the git hook |
+| `/clean-code-naming:check-naming on` | Adds the git hook, and ends an earlier `off` |
+
+`off` creates the file `.git/info/check-naming-off`. To end `off` without the git hook, delete that file.
 
 The git hook works without an agent. If `check-naming` is not installed, the hook prints one line and lets the commit pass.
 

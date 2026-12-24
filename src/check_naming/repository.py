@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from typing import NamedTuple
 
-PATHS_IN_GIT_FOLDER = ("index", "MERGE_HEAD", "hooks", "check-naming-noted")
+PATHS_IN_GIT_FOLDER = ("index", "MERGE_HEAD", "hooks", "check-naming-noted", "info/check-naming-off")
 
 
 def run_git(root: Path, *arguments: str, index_file: str | None = None, stdin: bytes = b"") -> bytes:
@@ -23,6 +23,7 @@ class Repository(NamedTuple):
     merge_head_file: Path
     hooks_folder: Path
     noted_file: Path
+    off_marker: Path
     base: str
 
     def read_merge_heads(self) -> list[str]:

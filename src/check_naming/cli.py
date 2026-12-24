@@ -29,13 +29,16 @@ def find_repository_or_exit() -> Repository:
 
 
 def switch_on() -> None:
-    hook = find_repository_or_exit().hooks_folder / "pre-commit"
+    repository = find_repository_or_exit()
+    repository.off_marker.unlink(missing_ok=True)
+    hook = repository.hooks_folder / "pre-commit"
     common_folder = subprocess.check_output(["git", "rev-parse", "--git-common-dir"], text=True).rstrip("\n")
     if hook.exists() and hook.read_text(errors="replace") != HOOK_TEXT:
-        sys.exit(f"check-naming: {hook} already exists. Add this line to it: {HOOK_COMMAND}")
+        sys.exit(f"check-naming: the turn-end check is on, but {hook} already exists, so commits are not checked. "
+                 f"Add this line to it: {HOOK_COMMAND}")
     if not hook.resolve().is_relative_to(Path(common_folder).resolve()):
-        sys.exit(f"check-naming: git hooks live outside .git, in {hook.parent}. "
-                 f"Add this line to its pre-commit hook: {HOOK_COMMAND}")
+        sys.exit("check-naming: the turn-end check is on, but commits are not checked, because the git hooks "
+                 f"live outside .git, in {hook.parent}. Add this line to its pre-commit hook: {HOOK_COMMAND}")
     project_root = Path(__file__).resolve().parents[2]
     if (project_root / "pyproject.toml").is_file():
         subprocess.run(["uv", "tool", "install", "-q", "--force", "--reinstall-package", "check-naming",
@@ -47,13 +50,16 @@ def switch_on() -> None:
 
 
 def switch_off() -> None:
-    hook = find_repository_or_exit().hooks_folder / "pre-commit"
-    if not hook.exists():
-        print("check-naming is already off for this repository.")
-        return
-    if hook.read_text(errors="replace") != HOOK_TEXT:
-        sys.exit(f"check-naming: {hook} is not the hook that check-naming wrote. Remove this line by hand: {HOOK_COMMAND}")
-    hook.unlink()
+    repository = find_repository_or_exit()
+    repository.off_marker.parent.mkdir(exist_ok=True)
+    repository.off_marker.touch()
+    hook = repository.hooks_folder / "pre-commit"
+    hook_text = hook.read_text(errors="replace") if hook.exists() else ""
+    if hook_text == HOOK_TEXT:
+        hook.unlink()
+    elif HOOK_COMMAND in hook_text:
+        sys.exit(f"check-naming: the turn-end check is off, but {hook} still checks each commit. "
+                 f"Remove this line from it by hand: {HOOK_COMMAND}")
     print("check-naming is off for this repository.")
 
 
@@ -82,10 +88,7 @@ def note_turn_end() -> None:
     if event.get("stop_hook_active"):
         return
     repository = find_repository(Path(event["cwd"]))
-    if repository is None:
-        return
-    hook = repository.hooks_folder / "pre-commit"
-    if not hook.is_file() or HOOK_COMMAND not in hook.read_text(errors="replace"):
+    if repository is None or repository.off_marker.exists():
         return
 
     from check_naming.git_changes import find_added_faults

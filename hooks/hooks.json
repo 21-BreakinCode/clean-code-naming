@@ -1,12 +1,24 @@
 {
-  "description": "At the end of a turn, tell Claude which badly named functions and variables the change added. It runs only in a repository that is switched on, names each one once, and prints nothing when all names pass.",
+  "description": "At the end of a turn, tell Claude which badly named functions and variables the change added. It runs in every git repository except those where the user typed off, names each one once, and prints nothing when all names pass. At the start of a session, warn the user if uv is missing.",
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PATH=\"$PATH:$HOME/.local/bin\"; command -v uv >/dev/null 2>&1 || echo '{\"systemMessage\": \"clean-code-naming needs uv to check names, and uv is not installed. Install it: https://docs.astral.sh/uv/\"}'",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "PATH=\"$PATH:$HOME/.local/bin\"; command -v check-naming >/dev/null 2>&1 || exit 0; exec check-naming turn-end",
+            "command": "PATH=\"$PATH:$HOME/.local/bin\"; command -v uv >/dev/null 2>&1 || exit 0; uv run -q --frozen --no-dev --project \"${CLAUDE_PLUGIN_ROOT}\" check-naming turn-end || exit 1",
             "timeout": 20
           }
         ]
