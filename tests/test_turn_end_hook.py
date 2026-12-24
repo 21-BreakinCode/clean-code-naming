@@ -1,5 +1,7 @@
 import json
 
+from check_naming.cli import MAX_TURN_END_FILES
+
 
 def read_note(output):
     return json.loads(output)["hookSpecificOutput"]["additionalContext"]
@@ -35,3 +37,28 @@ def test_a_folder_outside_git_gives_no_output(repository):
     (repository.folder / ".git").rename(repository.home / "git")
     repository.write("a.py", "def user_total(): pass\n")
     assert repository.end_turn() == ""
+
+
+def test_a_read_only_git_folder_still_gives_the_note(repository):
+    git_folder = repository.folder / ".git"
+    repository.write("a.py", "def user_total(): pass\n")
+    git_folder.chmod(0o555)
+    try:
+        assert "user_total" in read_note(repository.end_turn())
+        repository.write("a.py", "def count_users(): pass\n")
+        assert repository.end_turn() == ""
+    finally:
+        git_folder.chmod(0o755)
+
+
+def test_a_deleted_folder_gives_no_output(repository):
+    assert repository.end_turn(folder=repository.home / "deleted") == ""
+
+
+def test_a_very_large_change_is_skipped(repository):
+    for number in range(MAX_TURN_END_FILES):
+        repository.write(f"many/file{number}.py", "")
+    repository.write("a.py", "def user_total(): pass\n")
+    assert repository.end_turn() == ""
+    (repository.folder / "many/file0.py").unlink()
+    assert "user_total" in read_note(repository.end_turn())

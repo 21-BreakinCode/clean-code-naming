@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "PATH=\"$PATH:$HOME/.local/bin\"; command -v uv >/dev/null 2>&1 || exit 0; uv run -q --frozen --no-dev --project \"${CLAUDE_PLUGIN_ROOT}\" check-naming turn-end || exit 1",
+            "command": "PATH=\"$PATH:$HOME/.local/bin\"; command -v uv >/dev/null 2>&1 || exit 0; env -u UV_PROJECT_ENVIRONMENT -u UV_LOCKED -u UV_PYTHON uv run -q --frozen --no-dev --project \"${CLAUDE_PLUGIN_ROOT}\" check-naming turn-end || exit 1",
             "timeout": 20
           }
         ]

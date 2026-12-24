@@ -26,8 +26,10 @@ def test_the_readme_explains_the_new_default():
 def test_the_catalog_says_that_the_commit_block_needs_on():
     english = json.loads(read("catalog/content.json"))
     chinese = json.loads(read("catalog/content.zh-TW.json"))
-    assert "To also stop a commit" in english["summary"]
-    assert "若也要擋下 commit" in chinese["summary"]["text"]
+    for summary, stop, phrase in ((english["summary"], ". ", "To also stop a commit"),
+                                  (chinese["summary"]["text"], "。", "若也要擋下 commit")):
+        sentence = next(sentence for sentence in summary.split(stop) if phrase in sentence)
+        assert "check-naming on`" in sentence
     for field in ("tagline", "summary"):
         assert chinese[field]["translatedFrom"] == english[field]
 

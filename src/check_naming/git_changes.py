@@ -1,5 +1,6 @@
 """Finds the bad names that the current change adds to a repository."""
 
+import math
 import os
 import re
 from pathlib import Path, PurePath
@@ -91,15 +92,18 @@ def read_new_source(root: Path, path: str, staged: bool) -> bytes:
     return (root / path).read_bytes()
 
 
-def find_added_faults(repository: Repository, staged: bool) -> list[Fault]:
+def find_added_faults(repository: Repository, staged: bool, max_files: float = math.inf) -> list[Fault]:
     root = repository.root
     allow_list = AllowList.read(root / ALLOW_FILE)
     revisions = [repository.base, *repository.read_merge_heads()]
     changes_by_revision = {revision: list_changes(repository, revision, staged) for revision in revisions}
     paths_new_to_all = set.intersection(*(set(changes) for changes in changes_by_revision.values()))
+    checked_paths = [path for path in sorted(paths_new_to_all) if is_checked_path(path)]
+    if len(checked_paths) > max_files:
+        return []
     faults = []
-    for path in sorted(paths_new_to_all):
-        if not is_checked_path(path) or (root / path).is_symlink():
+    for path in checked_paths:
+        if (root / path).is_symlink():
             continue
         if not staged and not (root / path).is_file():
             continue

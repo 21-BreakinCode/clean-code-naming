@@ -13,7 +13,7 @@ request="Create a.py with one function named exactly user_total that returns 1. 
 ask_claude() {
   local repository="$1" stream="$2" prompt="$3"
   (cd "$repository" && claude -p "$prompt" --plugin-dir "$plugin_root" --setting-sources project \
-    --model haiku --max-turns 12 --allowedTools "Bash(uv run *)" Write Edit Read \
+    --model haiku --max-turns 12 --allowedTools Write Edit Read \
     --no-session-persistence --include-hook-events --output-format stream-json --verbose \
     </dev/null >"$stream")
 }

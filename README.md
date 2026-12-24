@@ -84,7 +84,7 @@ These names pass:
 - Technical words such as `sha256` and `utf8`, and the coordinates `x`, `y` and `z` with a number from 0 to 3.
 - Names that came in from the other branch of a merge.
 
-The check does not read parameters, loop variables or destructuring. It skips minified files, `vendor`, `dist` and `node_modules` folders, files over 300 KB, and files with a line over 2,000 characters.
+The check does not read parameters, loop variables or destructuring. It skips minified files, `vendor`, `dist` and `node_modules` folders, files over 300 KB, and files with a line over 2,000 characters. The end-of-turn check also skips a change of more than 1,000 source files, so a turn does not wait for it.
 
 The verb rule is strict. In 7 real repositories it flags about 30% of the existing functions, and many of them are noun names such as `repo_roots`.
 

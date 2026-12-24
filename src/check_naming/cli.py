@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +20,7 @@ fi
 exec {HOOK_COMMAND}
 """
 MAX_LISTED_NAMES = 10
+MAX_TURN_END_FILES = 1_000
 
 
 def find_repository_or_exit() -> Repository:
@@ -87,20 +89,23 @@ def note_turn_end() -> None:
     event = json.load(sys.stdin)
     if event.get("stop_hook_active"):
         return
-    repository = find_repository(Path(event["cwd"]))
+    folder = Path(event["cwd"])
+    repository = find_repository(folder) if folder.is_dir() else None
     if repository is None or repository.off_marker.exists():
         return
 
     from check_naming.git_changes import find_added_faults
 
-    faults = find_added_faults(repository, staged=False)
+    faults = find_added_faults(repository, staged=False, max_files=MAX_TURN_END_FILES)
     noted_file = repository.noted_file
-    noted = set(noted_file.read_text().splitlines()) if noted_file.exists() else set()
-    noted_file.write_text("".join(f"{fault.kind} {fault.name}\n" for fault in faults))
-    unseen = [fault for fault in faults if f"{fault.kind} {fault.name}" not in noted]
+    noted_text = noted_file.read_text() if noted_file.exists() else ""
+    unseen = [fault for fault in faults if f"{fault.kind} {fault.name}" not in noted_text.splitlines()]
     if unseen:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "Stop", "additionalContext": format_faults(unseen)}}))
+    found_text = "".join(f"{fault.kind} {fault.name}\n" for fault in faults)
+    if found_text != noted_text and os.access(noted_file.parent, os.W_OK):
+        noted_file.write_text(found_text)
 
 
 def main() -> None:
