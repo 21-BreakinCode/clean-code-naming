@@ -13,7 +13,7 @@ request="Create a.py with one function named exactly user_total that returns 1. 
 ask_claude() {
   local repository="$1" stream="$2" prompt="$3"
   (cd "$repository" && claude -p "$prompt" --plugin-dir "$plugin_root" --setting-sources project \
-    --model haiku --max-turns 12 --allowedTools "Bash(uv run *)" Write Edit Read \
+    --model haiku --max-turns 12 --allowedTools Write Edit Read \
     --no-session-persistence --include-hook-events --output-format stream-json --verbose \
     </dev/null >"$stream")
 }
@@ -26,34 +26,41 @@ expect() {
 
 lacks_note() { ! grep -qF "$note_text" "$1"; }
 
-check_switched_on() {
-  local repository="$work_folder/on"
+check_fresh_repository() {
+  local repository="$work_folder/fresh"
   git init -q "$repository"
-  ask_claude "$repository" "$work_folder/on-1.jsonl" "/clean-code-naming:check-naming on"
-  expect "slash command 'on' creates the git hook" grep -q "check-naming check --staged" "$repository/.git/hooks/pre-commit"
-  ask_claude "$repository" "$work_folder/on-2.jsonl" "$request"
-  expect "the turn-end note is in the stream" grep -qF "$note_text" "$work_folder/on-2.jsonl"
-  grep -F "$note_text" "$work_folder/on-2.jsonl" | head -1 | cut -c1-700
+  ask_claude "$repository" "$work_folder/fresh-1.jsonl" "$request"
+  expect "a fresh repository gets the turn-end note" grep -qF "$note_text" "$work_folder/fresh-1.jsonl"
+  grep -F "$note_text" "$work_folder/fresh-1.jsonl" | head -1 | cut -c1-700
   echo "a.py after the note: $(grep -h '^def' "$repository/a.py")"
+  expect "no git hook in a fresh repository" test ! -e "$repository/.git/hooks/pre-commit"
   printf 'def user_total():\n    return 1\n' >"$repository/b.py"
-  ask_claude "$repository" "$work_folder/on-3.jsonl" "/clean-code-naming:check-naming"
-  expect "slash command reports user_total" grep -qF "b.py:1 $note_text" "$work_folder/on-3.jsonl"
+  ask_claude "$repository" "$work_folder/fresh-2.jsonl" "/clean-code-naming:check-naming"
+  expect "slash command reports user_total" grep -qF "b.py:1 $note_text" "$work_folder/fresh-2.jsonl"
 }
 
-check_switched_off() {
+check_off() {
   local repository="$work_folder/off"
   git init -q "$repository"
-  ask_claude "$repository" "$work_folder/off.jsonl" "$request"
+  ask_claude "$repository" "$work_folder/off-1.jsonl" "/clean-code-naming:check-naming off"
+  ask_claude "$repository" "$work_folder/off-2.jsonl" "$request"
   expect "the file holds user_total" grep -q "def user_total" "$repository/a.py"
-  expect "no note in a repository that is not switched on" lacks_note "$work_folder/off.jsonl"
+  expect "no note after 'off'" lacks_note "$work_folder/off-2.jsonl"
 }
 
-check_switched_on >"$work_folder/on.txt" 2>&1 &
-on_job=$!
-check_switched_off >"$work_folder/off.txt" 2>&1 &
-off_job=$!
+check_on() {
+  local repository="$work_folder/on"
+  git init -q "$repository"
+  ask_claude "$repository" "$work_folder/on.jsonl" "/clean-code-naming:check-naming on"
+  expect "slash command 'on' creates the git hook" grep -q "check-naming check --staged" "$repository/.git/hooks/pre-commit"
+}
+
+jobs=()
+for check in fresh_repository off on; do
+  "check_$check" >"$work_folder/$check.txt" 2>&1 &
+  jobs+=("$!")
+done
 failed=0
-wait "$on_job" || failed=1
-wait "$off_job" || failed=1
-cat "$work_folder/on.txt" "$work_folder/off.txt"
+for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+cat "$work_folder"/{fresh_repository,off,on}.txt
 exit "$failed"

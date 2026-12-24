@@ -1,15 +1,15 @@
 ---
 name: check-naming
-description: Check the names that the current change adds, or switch the automatic check on or off for this repository.
+description: Check the names that the current change adds, silence the end-of-turn check in this repository (off), or also check each git commit here (on).
 argument-hint: "[on | off]"
 disable-model-invocation: true
-allowed-tools: Bash(uv run *)
+allowed-tools: Bash(env -u UV_PROJECT_ENVIRONMENT -u UV_LOCKED -u UV_PYTHON uv run *)
 ---
 
 Run this command in the user's repository:
 
 ```sh
-uv run -q --frozen --no-dev --project "${CLAUDE_PLUGIN_ROOT}" check-naming $ARGUMENTS
+env -u UV_PROJECT_ENVIRONMENT -u UV_LOCKED -u UV_PYTHON uv run -q --frozen --no-dev --project "${CLAUDE_PLUGIN_ROOT}" check-naming $ARGUMENTS
 ```
 
 - **No output:** all new names pass. Say so in one line.

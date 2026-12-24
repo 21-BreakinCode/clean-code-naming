@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +20,7 @@ fi
 exec {HOOK_COMMAND}
 """
 MAX_LISTED_NAMES = 10
+MAX_TURN_END_FILES = 1_000
 
 
 def find_repository_or_exit() -> Repository:
@@ -29,13 +31,16 @@ def find_repository_or_exit() -> Repository:
 
 
 def switch_on() -> None:
-    hook = find_repository_or_exit().hooks_folder / "pre-commit"
+    repository = find_repository_or_exit()
+    repository.off_marker.unlink(missing_ok=True)
+    hook = repository.hooks_folder / "pre-commit"
     common_folder = subprocess.check_output(["git", "rev-parse", "--git-common-dir"], text=True).rstrip("\n")
     if hook.exists() and hook.read_text(errors="replace") != HOOK_TEXT:
-        sys.exit(f"check-naming: {hook} already exists. Add this line to it: {HOOK_COMMAND}")
+        sys.exit(f"check-naming: the turn-end check is on, but {hook} already exists, so commits are not checked. "
+                 f"Add this line to it: {HOOK_COMMAND}")
     if not hook.resolve().is_relative_to(Path(common_folder).resolve()):
-        sys.exit(f"check-naming: git hooks live outside .git, in {hook.parent}. "
-                 f"Add this line to its pre-commit hook: {HOOK_COMMAND}")
+        sys.exit("check-naming: the turn-end check is on, but commits are not checked, because the git hooks "
+                 f"live outside .git, in {hook.parent}. Add this line to its pre-commit hook: {HOOK_COMMAND}")
     project_root = Path(__file__).resolve().parents[2]
     if (project_root / "pyproject.toml").is_file():
         subprocess.run(["uv", "tool", "install", "-q", "--force", "--reinstall-package", "check-naming",
@@ -47,13 +52,16 @@ def switch_on() -> None:
 
 
 def switch_off() -> None:
-    hook = find_repository_or_exit().hooks_folder / "pre-commit"
-    if not hook.exists():
-        print("check-naming is already off for this repository.")
-        return
-    if hook.read_text(errors="replace") != HOOK_TEXT:
-        sys.exit(f"check-naming: {hook} is not the hook that check-naming wrote. Remove this line by hand: {HOOK_COMMAND}")
-    hook.unlink()
+    repository = find_repository_or_exit()
+    repository.off_marker.parent.mkdir(exist_ok=True)
+    repository.off_marker.touch()
+    hook = repository.hooks_folder / "pre-commit"
+    hook_text = hook.read_text(errors="replace") if hook.exists() else ""
+    if hook_text == HOOK_TEXT:
+        hook.unlink()
+    elif HOOK_COMMAND in hook_text:
+        sys.exit(f"check-naming: the turn-end check is off, but {hook} still checks each commit. "
+                 f"Remove this line from it by hand: {HOOK_COMMAND}")
     print("check-naming is off for this repository.")
 
 
@@ -81,23 +89,26 @@ def note_turn_end() -> None:
     event = json.load(sys.stdin)
     if event.get("stop_hook_active"):
         return
-    repository = find_repository(Path(event["cwd"]))
-    if repository is None:
-        return
-    hook = repository.hooks_folder / "pre-commit"
-    if not hook.is_file() or HOOK_COMMAND not in hook.read_text(errors="replace"):
+    folder = Path(event["cwd"])
+    repository = find_repository(folder) if folder.is_dir() else None
+    if repository is None or repository.off_marker.exists():
         return
 
-    from check_naming.git_changes import find_added_faults
+    from check_naming.git_changes import TooManyFilesError, find_added_faults
 
-    faults = find_added_faults(repository, staged=False)
+    try:
+        faults = find_added_faults(repository, staged=False, max_files=MAX_TURN_END_FILES)
+    except TooManyFilesError:
+        return
     noted_file = repository.noted_file
-    noted = set(noted_file.read_text().splitlines()) if noted_file.exists() else set()
-    noted_file.write_text("".join(f"{fault.kind} {fault.name}\n" for fault in faults))
-    unseen = [fault for fault in faults if f"{fault.kind} {fault.name}" not in noted]
+    noted_text = noted_file.read_text() if noted_file.exists() else ""
+    unseen = [fault for fault in faults if f"{fault.kind} {fault.name}" not in noted_text.splitlines()]
     if unseen:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "Stop", "additionalContext": format_faults(unseen)}}))
+    found_text = "".join(f"{fault.kind} {fault.name}\n" for fault in faults)
+    if found_text != noted_text and os.access(noted_file.parent, os.W_OK):
+        noted_file.write_text(found_text)
 
 
 def main() -> None:
